@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.5D Sound Diorama</title>
+  <style>
+    :root {
+      --bg: #0e1116;
+      --panel: rgba(16, 20, 28, 0.82);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #eef2f7;
+      --muted: #9aa6b8;
+      --accent: #4cc9f0;
+      --warn: #ffb703;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      user-select: none;
+    }
+    #stage {
+      position: relative;
+      width: 100%; height: 100%;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    .layer {
+      position: absolute;
+      inset: -4%;
+      width: 108%; height: 108%;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .layer img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .target {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: transform 90ms ease-out;
+      filter: drop-shadow(0 14px 24px rgba(0,0,0,0.45));
+    }
+    .target img {
+      width: 100%; height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    #target-concrete { left: 50%; top: 53%; width: 22%; height: 24%; z-index: 2; }
+    #target-steel    { left: 63%; top: 56%; width: 17%; height: 27%; z-index: 3; }
+    #target-wood     { left: 36%; top: 58%; width: 16%; height: 31%; z-index: 4; }
+
+    #booth-layer { z-index: 5; inset: 0; width: 100%; height: 100%; }
+    #booth-layer img { object-fit: fill; }
+
+    #fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%; height: 100%;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    #weapon-wrap {
+      position: absolute;
+      left: 50%; bottom: -4%;
+      width: min(68vw, 880px);
+      height: min(62vh, 560px);
+      transform: translate(-50%, 0);
+      z-index: 7;
+      pointer-events: none;
+      will-change: transform;
+    }
+    #weapon-wrap img {
+      width: 100%; height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      display: block;
+      filter: drop-shadow(0 18px 30px rgba(0,0,0,0.55));
+    }
+
+    /* HUD */
+    .topbar {
+      position: fixed;
+      top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; z-index: 20; pointer-events: none;
+    }
+    .pill-row { display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
+    .btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+    .btn.active { border-color: var(--accent); color: var(--accent); }
+    .status-badge {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+    }
+
+    .bottom-deck {
+      position: fixed;
+      left: 14px; bottom: 14px;
+      display: flex; gap: 10px; flex-wrap: wrap;
+      z-index: 20;
+    }
+    .dropdown {
+      width: 240px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(12px);
+      overflow: hidden;
+    }
+    .dropdown-header {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      padding: 10px 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .dropdown-body {
+      display: none;
+      padding: 0 12px 12px;
+      font-size: 12px;
+    }
+    .dropdown.open .dropdown-body { display: block; }
+    .dropdown.open .chev { transform: rotate(180deg); }
+    .chev { transition: transform 160ms ease; }
+    .layer-toggle {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.06);
+    }
+
+    #missing-overlay {
+      position: fixed;
+      right: 14px; bottom: 14px;
+      max-width: 340px;
+      background: rgba(24, 16, 18, 0.9);
+      border: 1px solid rgba(255, 183, 3, 0.45);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: #ffe8b3;
+      z-index: 25;
+      display: none;
+    }
+    #missing-overlay code { color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="layer" id="bg-layer" style="z-index: 1;">
+      <img id="bg-img" src="./assets/bg_indoor.png" alt="Range Background" />
+    </div>
+
+    <div class="target" id="target-concrete"><img src="./assets/target_concrete.png" alt="Concrete Target" /></div>
+    <div class="target" id="target-steel"><img src="./assets/target_steel.png" alt="Steel Gong" /></div>
+    <div class="target" id="target-wood"><img src="./assets/target_wood.png" alt="Wood Target" /></div>
+
+    <div class="layer" id="booth-layer">
+      <img src="./assets/booth.png" alt="Shooting Booth" />
+    </div>
+
+    <canvas id="fx-canvas"></canvas>
+
+    <div id="weapon-wrap">
+      <img id="weapon-img" src="./assets/weapon_m4.png" alt="Weapon" />
+    </div>
+  </div>
+
+  <div class="topbar">
+    <div class="pill-row">
+      <button class="btn active" data-weapon="m4">1 · M4</button>
+      <button class="btn" data-weapon="pistol">2 · Pistol</button>
+      <button class="btn" data-weapon="energy">3 · Energy</button>
+    </div>
+    <div class="status-badge" id="asset-status">Assets: checking…</div>
+  </div>
+
+  <div class="bottom-deck">
+    <div class="dropdown" id="dd-layers">
+      <button class="dropdown-header" type="button">
+        <span>Слои звука (FMOD VCA)</span>
+        <span class="chev">▾</span>
+      </button>
+      <div class="dropdown-body">
+        <div class="layer-toggle"><span>MECH</span><input type="checkbox" data-bus="mech" checked /></div>
+        <div class="layer-toggle"><span>BODY</span><input type="checkbox" data-bus="body" checked /></div>
+        <div class="layer-toggle"><span>TAIL</span><input type="checkbox" data-bus="tail" checked /></div>
+        <div class="layer-toggle"><span>IMPACT</span><input type="checkbox" data-bus="impact" checked /></div>
+      </div>
+    </div>
+
+    <div class="dropdown" id="dd-env">
+      <button class="dropdown-header" type="button">
+        <span>Акустика пространства</span>
+        <span class="chev">▾</span>
+      </button>
+      <div class="dropdown-body">
+        <div class="pill-row" style="margin-top:6px;">
+          <button class="btn active" data-env="indoor">INDOOR</button>
+          <button class="btn" data-env="outdoor">OUTDOOR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="missing-overlay"></div>
+
+  <script>
+    const ASSETS = {
+      bg_indoor: "./assets/bg_indoor.png",
+      bg_outdoor: "./assets/bg_outdoor.png",
+      booth: "./assets/booth.png",
+      target_wood: "./assets/target_wood.png",
+      target_steel: "./assets/target_steel.png",
+      target_concrete: "./assets/target_concrete.png",
+      weapon_m4: "./assets/weapon_m4.png",
+      weapon_pistol: "./assets/weapon_pistol.png",
+      weapon_energy: "./assets/weapon_energy.png"
+    };
+
+    const state = {
+      weapon: "m4",
+      env: "indoor",
+      mx: 0, my: 0,
+      recoil: 0,
+      charging: false,
+      charge: 0,
+      buses: { mech: true, body: true, tail: true, impact: true },
+      decals: [],
+      sparks: []
+    };
+
+    const stage = document.getElementById("stage");
+    const bgImg = document.getElementById("bg-img");
+    const weaponImg = document.getElementById("weapon-img");
+    const weaponWrap = document.getElementById("weapon-wrap");
+    const fxCanvas = document.getElementById("fx-canvas");
+    const ctx = fxCanvas.getContext("2d");
+    const statusBadge = document.getElementById("asset-status");
+    const missingOverlay = document.getElementById("missing-overlay");
+
+    // Verify which PNG files exist in ./assets/
+    async function checkAssets() {
+      const entries = Object.entries(ASSETS);
+      const missing = [];
+      await Promise.all(entries.map(([key, path]) => new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => resolve();
+        img.onerror = () => { missing.push(path); resolve(); };
+        img.src = path;
+      })));
+      const loaded = entries.length - missing.length;
+      statusBadge.textContent = `Assets: ${loaded}/${entries.length}`;
+      if (missing.length) {
+        missingOverlay.style.display = "block";
+        missingOverlay.innerHTML = `<strong>Не найдены PNG:</strong><br>` +
+          missing.map(p => `<code>${p}</code>`).join("<br>");
+      }
+    }
+    checkAssets();
+
+    // Dropdown toggles
+    document.querySelectorAll(".dropdown-header").forEach(btn => {
+      btn.addEventListener("click", () => btn.parentElement.classList.toggle("open"));
+    });
+
+    // Weapon switching
+    function setWeapon(w) {
+      state.weapon = w;
+      document.querySelectorAll("[data-weapon]").forEach(b => b.classList.toggle("active", b.dataset.weapon === w));
+      weaponImg.src = w === "m4" ? ASSETS.weapon_m4 : w === "pistol" ? ASSETS.weapon_pistol : ASSETS.weapon_energy;
+    }
+    document.querySelectorAll("[data-weapon]").forEach(b => b.addEventListener("click", () => setWeapon(b.dataset.weapon)));
+    window.addEventListener("keydown", e => {
+      if (e.key === "1") setWeapon("m4");
+      if (e.key === "2") setWeapon("pistol");
+      if (e.key === "3") setWeapon("energy");
+    });
+
+    // Environment switching
+    document.querySelectorAll("[data-env]").forEach(b => {
+      b.addEventListener("click", () => {
+        state.env = b.dataset.env;
+        document.querySelectorAll("[data-env]").forEach(x => x.classList.toggle("active", x === b));
+        bgImg.src = state.env === "indoor" ? ASSETS.bg_indoor : ASSETS.bg_outdoor;
+      });
+    });
+
+    // Bus toggles
+    document.querySelectorAll("[data-bus]").forEach(cb => {
+      cb.addEventListener("change", () => { state.buses[cb.dataset.bus] = cb.checked; });
+    });
+
+    // Cursor parallax
+    stage.addEventListener("mousemove", e => {
+      const r = stage.getBoundingClientRect();
+      state.mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      state.my = ((e.clientY - r.top) / r.height) * 2 - 1;
+    });
+
+    // Firing & Energy Charge
+    function fire(x, y, power = 1) {
+      state.recoil = Math.min(1.6, state.recoil + (state.weapon === "energy" ? 1.2 : 0.85) * power);
+      state.decals.push({ x, y, r: state.weapon === "energy" ? 14 : 4, alpha: 0.9, energy: state.weapon === "energy" });
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 2 + Math.random() * 6;
+        state.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, energy: state.weapon === "energy" });
+      }
+    }
+
+    stage.addEventListener("mousedown", e => {
+      if (e.target.closest("button, input, .dropdown")) return;
+      if (state.weapon === "energy") {
+        state.charging = true;
+      } else {
+        fire(e.clientX, e.clientY, 1);
+      }
+    });
+
+    window.addEventListener("mouseup", e => {
+      if (state.charging) {
+        state.charging = false;
+        const power = 0.4 + state.charge * 0.9;
+        fire(e.clientX, e.clientY, power);
+        state.charge = 0;
+      }
+    });
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fxCanvas.width = stage.clientWidth * dpr;
+      fxCanvas.height = stage.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function loop() {
+      if (state.charging) state.charge = Math.min(1, state.charge + 0.025);
+      state.recoil *= 0.84;
+
+      document.getElementById("bg-layer").style.transform = `translate(${-state.mx * 10}px, ${-state.my * 6}px)`;
+      document.getElementById("booth-layer").style.transform = `translate(${-state.mx * 24}px, ${-state.my * 12}px)`;
+
+      const wx = -state.mx * 34;
+      const wy = -state.my * 18 + state.recoil * 36;
+      const rot = -state.mx * 2.5 - state.recoil * 3;
+      weaponWrap.style.transform = `translate(calc(-50% + ${wx}px), ${wy}px) rotate(${rot}deg)`;
+
+      ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
+
+      for (const d of state.decals) {
+        ctx.save();
+        ctx.globalAlpha = d.alpha;
+        ctx.fillStyle = d.energy ? "#4cc9f0" : "#111";
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const s = state.sparks[i];
+        s.x += s.vx; s.y += s.vy; s.life -= 0.06;
+        if (s.life <= 0) { state.sparks.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = s.life;
+        ctx.fillStyle = s.energy ? "#72efdd" : "#ffb703";
+        ctx.fillRect(s.x, s.y, 3, 3);
+        ctx.restore();
+      }
+
+      if (state.charging) {
+        const cx = stage.clientWidth * 0.5 - state.mx * 34;
+        const cy = stage.clientHeight * 0.62 - state.recoil * 20;
+        ctx.save();
+        ctx.strokeStyle = "#4cc9f0";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18 + state.charge * 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.charge);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "bg_indoor.png": "Indoor shooting range background (16:9)",
+  "bg_outdoor.png": "Outdoor shooting range background (16:9)",
+  "booth.png": "Symmetrical foreground booth and table with casings",
+  "target_wood.png": "Wooden silhouette target on stand",
+  "target_steel.png": "Steel gong target on frame",
+  "target_concrete.png": "Concrete blocks and sandbags target",
+  "weapon_m4.png": "First-person POV M4 rifle in gloved hands",
+  "weapon_pistol.png": "First-person POV 9mm pistol in gloved hands",
+  "weapon_energy.png": "First-person POV folding energy pistol in combat mode"
+}
